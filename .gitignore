@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.testing
+!.env.example
+
+# build output
+backend/target/
+backend/node_modules/
+backend/public/build/
+backend/bootstrap/ssr/
+backend/storage/app/*
+backend/storage/logs/*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

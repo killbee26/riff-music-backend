@@ -1,0 +1,52 @@
+name: riff
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: riff
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: riff
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U riff"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: riffadmin
+      RUSTFS_SECRET_KEY: riffsecret
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+    ports: ["9000:9000", "9001:9001"]   # 9001 = web console
+    volumes: [s3data:/data]
+    command: /data
+
+  storage-init:                          # creates the bucket once, then exits
+    image: amazon/aws-cli
+    depends_on: [rustfs]
+    environment:
+      AWS_ACCESS_KEY_ID: riffadmin
+      AWS_SECRET_ACCESS_KEY: riffsecret
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "until aws --endpoint-url http://rustfs:9000 s3 ls >/dev/null 2>&1;
+         do echo 'waiting for rustfs...'; sleep 2; done;
+       aws --endpoint-url http://rustfs:9000 s3 mb s3://riff-media || true;
+       echo 'bucket ready'"
+
+  mailpit:                               # catches password-reset emails
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]   # 8025 = inbox UI
+
+volumes:
+  pgdata:
+  s3data:
