@@ -2,6 +2,17 @@ use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+use laravel::Enum;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone,Copy, Debug, PartialEq,Serialize,Deserialize,Enum)]
+#[serde(rename_all="snake_case")]
+pub enum Role {
+    Listener,
+    Artist,
+    Admin
+}
+
 
 #[model]
 #[derive(Authenticatable)]
@@ -11,13 +22,27 @@ pub struct User {
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
-    pub password: PasswordHash,
+    pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[default]
+    pub role: Role,
+    pub provider: Option<String>,
+    pub provider_id: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
+
+impl User {
+    pub fn is_artist(&self) -> bool {
+        matches!(self.role, Role::Artist | Role::Admin)
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.role == Role::Admin
+    }
+}
 #[factory(User)]
 pub struct UserFactory;
 
@@ -35,3 +60,4 @@ impl UserFactory {
         self.state(|user, _| user.email_verified_at(None::<Timestamp>))
     }
 }
+
