@@ -17,7 +17,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)
-                .api(routes::api::routes)
+                .api(routes::api::routes).api_prefix("/api/v1")
                 .channels(routes::channels::routes)
                 .health("/up");
         })
