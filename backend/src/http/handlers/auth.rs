@@ -1,0 +1,100 @@
+use laravel::{hash, rate_limit};
+use laravel::hash::Password;
+use laravel::http::Created;
+use laravel::str;
+use laravel::model::create;
+use laravel::prelude::*;
+use laravel::rate_limit::Limit;
+use laravel::validation::{invalid, ValidRequest};
+use crate::auth::tokens;
+use crate::http::resources::{AuthResponse, UserResource};
+use crate::models::{Role, User};
+#[laravel::input]
+#[validate(anyone)]
+pub struct Register {
+    #[validate(required, max_length(100))]
+    name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255), unique(User::email))]
+    email: String,
+    #[validate(required, password, confirmed)]
+    password: Password,
+    #[serde(default)]
+    as_artist: bool,
+    #[validate(max_length(100))]
+    device_name: Option<String>,
+}
+
+pub async fn register(Valid(form): Valid<Register>) -> laravel::Result<Created<AuthResponse>> {
+    let password = hash::make(&form.password).await?;
+
+    let user =  create!(
+        User {
+            name: &form.name,
+            email: &form.email,
+            password: Some(password),
+            role: if form.as_artist { Role::Artist } else { Role::Listener }
+        }
+    ).await?;
+
+    let tokens = tokens::issue_pair(&user, str::uuid7(), form.device_name.clone()).await?;
+
+    Ok(Created(AuthResponse {
+        user: UserResource::from(&user),
+        tokens,
+    }))
+}
+
+
+// ---------------------------------Login-----------------------------
+
+
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Login {
+    #[transform(lowercase)]
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: Password,
+    #[validate(max_length(100))]
+    device_name: Option<String>,
+}
+
+
+pub async fn login(login: ValidRequest<Login>) -> laravel::Result<Json<AuthResponse>> {
+    let limit = Limit::per_minute(5);
+    let key = format!("login:{}|{}", login.email, login.request().ip());
+
+    // Already locked out? → 429 before we touch the database.
+    rate_limit::check(&key,limit).await??;
+
+    let user = User::first_where(User::email.eq(&login.email)).await?;
+
+    let valid = match &user {
+        Some(user) => match &user.password {
+            Some(stored) => hash::check(&login.password, stored).await,
+            None => false,
+        }
+        None => {
+            let _ = hash::make(&login.password).await;
+            false
+        }
+    };
+
+    let Some(user) = user.filter(|_| valid) else {
+        rate_limit::hit(&key, limit).await?;
+        invalid!(email => "These credentials do not match our records.")
+    };
+
+    rate_limit::clear(&key).await?;
+
+    let tokens = tokens::issue_pair(&user, str::uuid7(), login.device_name.clone()).await?;
+
+    Ok(Json(AuthResponse {
+        user: UserResource::from(&user),
+        tokens,
+    }))
+}
+

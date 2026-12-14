@@ -1,6 +1,5 @@
 use serde::Serialize;
-
-
+use crate::auth::tokens::TokenPair;
 use crate::models::{Role, User};
 
 #[derive(Serialize)]
@@ -10,6 +9,14 @@ pub struct UserResource {
     pub email: String,
     pub role: Role,
     pub email_verified: bool,
+}
+
+
+#[derive(Serialize)]
+pub struct AuthResponse {
+    pub user: UserResource,
+    #[serde(flatten)]
+    pub tokens: TokenPair
 }
 
 impl From<&User> for UserResource {

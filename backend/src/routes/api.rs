@@ -1,10 +1,11 @@
 use laravel::auth::Authenticate;
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use serde_json::json;
 
 
 use crate::http::guards::ApiTokens;
-use crate::http::handlers::me;
+use crate::http::handlers::{auth, me};
 
 
 pub fn routes(route: &mut Router) {
@@ -12,5 +13,12 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate::via::<ApiTokens>()).group(|route| {
         route.get("/me", me::show);
+    });
+
+    route.prefix("/auth").group(|route| {
+        route
+            .post("/register", auth::register)
+            .middleware(Throttle::per_minute(10).bucket("register"));
+        route.post("/login", auth::login);
     });
 }
