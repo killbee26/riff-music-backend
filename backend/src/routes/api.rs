@@ -24,6 +24,9 @@ pub fn routes(route: &mut Router) {
         route
             .post("/refresh", auth::refresh)
             .middleware(Throttle::per_minute(30).bucket("refresh"));
+        route
+            .post("/google", auth::google)
+            .middleware(Throttle::per_minute(20).bucket("google"));
     });
 
 

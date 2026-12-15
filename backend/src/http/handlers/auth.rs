@@ -5,9 +5,11 @@ use laravel::str;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
+use laravel::config::Section;
 use laravel::validation::{invalid, ValidRequest};
-use crate::auth::tokens;
+use crate::auth::{google, tokens};
 use crate::auth::tokens::RefreshOutcome;
+use crate::config::services::Google;
 use crate::http::resources::{AuthResponse, UserResource};
 use crate::models::{ApiToken, Role, User};
 #[laravel::input]
@@ -141,4 +143,30 @@ pub async fn logout(Authenticated(user): Authenticated<User>, request: Request) 
     }
 
     Ok(NoContent)
+}
+
+
+/// ----------------- Google oauth2.0 -------------------
+#[laravel::input]
+#[validate(anyone)]
+pub struct GoogleLogin {
+    #[validate(required, max_length(4096))]
+    id_token: String,
+    #[validate(max_length(100))]
+    device_name: Option<String>
+}
+
+
+pub async fn google(config: Section<Google>, Valid(form): Valid<GoogleLogin>) -> laravel::Result<Json<AuthResponse>> {
+    let Some(identity) = google::verify(&form.id_token, &config.client_ids).await? else {
+        laravel::abort!(401,"Invalid google Token.");
+    };
+
+    let user = google::find_or_create_user(&identity).await?;
+    let tokens = tokens::issue_pair(&user, str::uuid7(), form.device_name.clone()).await?;
+
+    Ok(Json(AuthResponse {
+        user: UserResource::from(&user),
+        tokens
+    }))
 }

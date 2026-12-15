@@ -12,6 +12,7 @@ doctest = false
 
 [dependencies]
 hex = "0.4.3"
+jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
 laravel-rust = { version = "0.3", features = ["database-postgres", "redis", "sqs","s3"] }
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
@@ -27,3 +28,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[dev-dependencies]
+base64 = "0.23.1"
