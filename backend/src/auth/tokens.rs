@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::model::create;
 use laravel::str::{self, Uuid};
 use laravel::time::{Dates, ToSpan};
@@ -15,6 +16,25 @@ pub const ACCESS_TTL_MINUTES: i64 = 15;
 pub const REFRESH_TTL_DAYS: i64 = 30;
 
 
+
+/// The columns refresh needs, read with a row lock.
+/// Postgres computes `revoked` / `expired`, so we don't decode timestamps in Rust.
+#[derive(Debug, db::FromRow)]
+struct RefreshRow {
+    id: Uuid,
+    user_id: i64,
+    family_id: Uuid,
+    device_name: Option<String>,
+    revoked: bool,
+    expired: bool,
+}
+
+
+pub enum RefreshOutcome {
+    Rotated(User, TokenPair),
+    Reused,
+    Invalid,
+}
 
 #[derive(Debug, Serialize)]
 pub struct TokenPair {
@@ -35,6 +55,19 @@ pub fn hash(token: &str) -> String {
 fn generate(prefix: &str) -> String {
     format!("{prefix}{}", str::random(48))
 }
+
+/// Revoke every still-active token in a family (one device session).
+/// Joins the surrounding transaction automatically when called inside one.
+pub async fn revoke_family(family_id: Uuid) -> laravel::Result<u64> {
+    let now = laravel::now().timestamp();
+    db::query!(
+        "UPDATE api_tokens SET revoked_at = {now}, updated_at = {now}
+         WHERE family_id = {family_id} AND revoked_at IS NULL"
+    )
+        .update()
+        .await
+}
+
 
 pub async fn issue_pair(
     user: &User,
@@ -71,6 +104,63 @@ pub async fn issue_pair(
         expires_in: ACCESS_TTL_MINUTES * 60,
         refresh_token: refresh,
     })
+}
+
+
+pub async fn rotate(refresh_token: &str) -> laravel::Result<RefreshOutcome> {
+    if !refresh_token.starts_with(REFRESH_PREFIX) {
+        return Ok(RefreshOutcome::Invalid);
+    }
+
+    let token_hash = hash(refresh_token);
+    let now = laravel::now().timestamp(); // bound from Rust, so app.travel() still works in tests
+
+    db::transaction(async |tx| {
+        let row: Option<RefreshRow> = db::query!(
+            tx,
+            "SELECT id, user_id, family_id, device_name,
+                    (revoked_at IS NOT NULL) AS revoked,
+                    (expires_at <= {now})   AS expired
+             FROM api_tokens
+             WHERE token_hash = {token_hash} AND kind = 'refresh'
+             FOR UPDATE"
+        )
+            .select_one_as()
+            .await?;
+
+        let Some(row) = row else {
+            return Ok(RefreshOutcome::Invalid);
+        };
+
+        if row.revoked {
+            revoke_family(row.family_id).await?;
+            return Ok(RefreshOutcome::Reused);
+        }
+
+        if row.expired {
+            return Ok(RefreshOutcome::Invalid);
+        }
+
+
+        let Some(user) = User::find(row.user_id as u64).await? else {
+            return Ok(RefreshOutcome::Invalid);
+        };
+
+        revoke_family(row.family_id).await?;
+        let pair = issue_pair(&user, row.family_id, row.device_name.clone()).await?;
+
+        let (old_id, new_hash) = (row.id, hash(&pair.refresh_token));
+        db::query!(
+            tx,
+            "UPDATE api_tokens
+             SET replaced_by = (SELECT id FROM api_tokens WHERE token_hash = {new_hash})
+             WHERE id = {old_id}"
+        )
+            .update()
+            .await?;
+        Ok(RefreshOutcome::Rotated(user, pair))
+    })
+        .await
 }
 
 

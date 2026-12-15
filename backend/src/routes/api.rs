@@ -13,6 +13,7 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate::via::<ApiTokens>()).group(|route| {
         route.get("/me", me::show);
+        route.post("/auth/logout", auth::logout);
     });
 
     route.prefix("/auth").group(|route| {
@@ -20,5 +21,10 @@ pub fn routes(route: &mut Router) {
             .post("/register", auth::register)
             .middleware(Throttle::per_minute(10).bucket("register"));
         route.post("/login", auth::login);
+        route
+            .post("/refresh", auth::refresh)
+            .middleware(Throttle::per_minute(30).bucket("refresh"));
     });
+
+
 }

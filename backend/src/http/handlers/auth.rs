@@ -1,14 +1,15 @@
 use laravel::{hash, rate_limit};
 use laravel::hash::Password;
-use laravel::http::Created;
+use laravel::http::{Created, NoContent};
 use laravel::str;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 use laravel::validation::{invalid, ValidRequest};
 use crate::auth::tokens;
+use crate::auth::tokens::RefreshOutcome;
 use crate::http::resources::{AuthResponse, UserResource};
-use crate::models::{Role, User};
+use crate::models::{ApiToken, Role, User};
 #[laravel::input]
 #[validate(anyone)]
 pub struct Register {
@@ -98,3 +99,46 @@ pub async fn login(login: ValidRequest<Login>) -> laravel::Result<Json<AuthRespo
     }))
 }
 
+
+
+// ------------------------- Refresh ---------------------------
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Refresh {
+    #[validate(required, max_length(100))]
+    refresh_token: String,
+}
+
+
+
+pub async fn refresh(Valid(form): Valid<Refresh>) ->  laravel::Result<Json<AuthResponse>> {
+    match tokens::rotate(&form.refresh_token).await? {
+        RefreshOutcome::Rotated(user, tokens) => Ok(Json(AuthResponse {
+            user: UserResource::from(&user),
+            tokens,
+        })),
+
+        RefreshOutcome::Reused | RefreshOutcome::Invalid => {
+            laravel::abort!(401,"Invalid refresh token.");
+        }
+    }
+}
+
+
+//----------------------Logout----------------------------
+
+
+pub async fn logout(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<NoContent> {
+    let token = request.bearer_token().unwrap_or_default();
+
+    let current =  ApiToken::first_where(
+        ApiToken::token_hash.eq(tokens::hash(token)) & ApiToken::user_id.eq(user.id),
+    ).await?;
+
+    if let Some(current) = current {
+        tokens::revoke_family(current.family_id).await?;
+    }
+
+    Ok(NoContent)
+}
