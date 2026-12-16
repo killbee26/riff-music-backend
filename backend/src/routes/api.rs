@@ -27,6 +27,9 @@ pub fn routes(route: &mut Router) {
         route
             .post("/google", auth::google)
             .middleware(Throttle::per_minute(20).bucket("google"));
+        route
+            .post("/forgot-password", auth::forgot_password)
+            .middleware(Throttle::per_minute(5).bucket("forgot-password"));
     });
 
 

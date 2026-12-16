@@ -3,6 +3,7 @@ use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use laravel::Enum;
+use laravel::mail::Address;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone,Copy, Debug, PartialEq,Serialize,Deserialize,Enum)]
@@ -41,6 +42,12 @@ impl User {
 
     pub fn is_admin(&self) -> bool {
         self.role == Role::Admin
+    }
+}
+
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::from(user.email.as_str())
     }
 }
 #[factory(User)]

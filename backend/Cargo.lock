@@ -300,29 +300,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "aws-sdk-sqs"
-version = "1.125.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0e967049afb96b01cc2c602118d61d8db5aa526b481239829735aedd2218215"
-dependencies = [
- "arc-swap",
- "aws-credential-types",
- "aws-runtime",
- "aws-smithy-async",
- "aws-smithy-http",
- "aws-smithy-json",
- "aws-smithy-observability",
- "aws-smithy-runtime",
- "aws-smithy-runtime-api",
- "aws-smithy-schema",
- "aws-smithy-types",
- "aws-types",
- "fastrand",
- "regex-lite",
- "tracing",
-]
-
-[[package]]
 name = "aws-sdk-sso"
 version = "1.125.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2394,7 +2371,6 @@ checksum = "59366132999ea50a4e84ddffdce03be71a457b3da391df31f26067eb5ad11c90"
 dependencies = [
  "anyhow",
  "aws-sdk-s3",
- "aws-sdk-sqs",
  "aws-smithy-http-client",
  "axum",
  "base64",
@@ -2831,7 +2807,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee3b222e26d56c15c593dc64ce18f52471b3f24524cf861b256ee1a848318a47"
 dependencies = [
  "aws-config",
- "aws-sdk-sqs",
  "aws-smithy-http-client",
  "clap",
  "comfy-table",

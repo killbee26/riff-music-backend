@@ -1,4 +1,5 @@
 use laravel::{hash, rate_limit};
+use laravel::auth::Passwords;
 use laravel::hash::Password;
 use laravel::http::{Created, NoContent};
 use laravel::str;
@@ -7,6 +8,8 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 use laravel::config::Section;
 use laravel::validation::{invalid, ValidRequest};
+use serde_json::json;
+use serde_json::Value;
 use crate::auth::{google, tokens};
 use crate::auth::tokens::RefreshOutcome;
 use crate::config::services::Google;
@@ -169,4 +172,22 @@ pub async fn google(config: Section<Google>, Valid(form): Valid<GoogleLogin>) ->
         user: UserResource::from(&user),
         tokens
     }))
+}
+
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct ForgotPassword {
+    #[transform(lowercase)]
+    #[validate(required, email)]
+    email: String
+}
+
+
+pub async fn forgot_password(passwords: Passwords<User>, Valid(form): Valid<ForgotPassword>) -> laravel::Result<Json<Value>> {
+    passwords.send_reset_link(&form.email).await?;
+
+    Ok(Json(json!({
+        "message": "If that email has an account, we've sent it a reset link."
+    })))
 }

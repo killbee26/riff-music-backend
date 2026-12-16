@@ -163,4 +163,15 @@ pub async fn rotate(refresh_token: &str) -> laravel::Result<RefreshOutcome> {
         .await
 }
 
+/// Logs a user out everywhere (used after a password reset).
+pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<u64> {
+    let (id, now) = (user_id as i64, laravel::now().timestamp());
+    db::query!(
+        "UPDATE api_tokens SET revoked_at = {now}, updated_at = {now}
+         WHERE user_id = {id} AND revoked_at IS NULL"
+    )
+        .update()
+        .await
+}
+
 
