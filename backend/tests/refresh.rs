@@ -65,7 +65,7 @@ async fn an_expired_refresh_token_is_rejected(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
-async fn an_access_token_cannot_be_used_to_refresh() -> laravel::Result<()> {
+async fn an_access_token_cannot_be_used_to_refresh(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let pair = tokens::issue_pair(&user, str::uuid7(), None).await?;
 

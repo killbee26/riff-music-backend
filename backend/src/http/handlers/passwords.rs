@@ -11,7 +11,7 @@ pub struct ResetLink {
     #[default]
     email: String,
 }
-
+#[laravel::auth::page(reset_password)]
 pub async fn show_reset_password(
     Params(token): Params<String>,
     Query(ResetLink { email }): Query<ResetLink>
