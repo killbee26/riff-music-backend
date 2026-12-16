@@ -5,7 +5,7 @@ use serde_json::json;
 
 
 use crate::http::guards::ApiTokens;
-use crate::http::handlers::{auth, me};
+use crate::http::handlers::{auth, me, tracks};
 
 
 pub fn routes(route: &mut Router) {
@@ -14,6 +14,11 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate::via::<ApiTokens>()).group(|route| {
         route.get("/me", me::show);
         route.post("/auth/logout", auth::logout);
+
+        //Track
+        route.post("/tracks", tracks::store);
+        route.get("/tracks/{track}", tracks::show);
+        route.post("/tracks/{track}/complete", tracks::complete);
     });
 
     route.prefix("/auth").group(|route| {

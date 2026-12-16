@@ -10,9 +10,6 @@ publish = false
 name = "app"
 doctest = false
 
-[alias]
-t = ["test", "--target-dir", "target/test", "--config", "build.build-dir='target/test-build'"]
-
 [dependencies]
 hex = "0.4.3"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }

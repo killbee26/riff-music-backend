@@ -1,1 +1,4 @@
 include = [{ path = "config.local.toml", optional = true }]
+
+[alias]
+tt = ["test", "--target-dir", "target/test"]

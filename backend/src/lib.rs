@@ -10,5 +10,8 @@ pub mod routes;
 pub mod seeders;
 pub mod testing;
 pub mod auth;
+pub mod policies;
+
+pub mod jobs;
 
 pub use app::{configure, create};
