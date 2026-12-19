@@ -1,11 +1,11 @@
 use laravel::auth::Authenticate;
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 use serde_json::json;
 
 
 use crate::http::guards::ApiTokens;
-use crate::http::handlers::{auth, me, tracks};
+use crate::http::handlers::{auth, me, stream, tracks};
 
 
 pub fn routes(route: &mut Router) {
@@ -19,6 +19,8 @@ pub fn routes(route: &mut Router) {
         route.post("/tracks", tracks::store);
         route.get("/tracks/{track}", tracks::show);
         route.post("/tracks/{track}/complete", tracks::complete);
+
+        route.get("/tracks/{track}/stream", stream::show);
     });
 
     route.prefix("/auth").group(|route| {
@@ -37,5 +39,11 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(5).bucket("forgot-password"));
     });
 
+    route
+        .get("/stream/{track}/master.m3u8", stream::master)
+        .middleware(ValidateSignature);
+    route
+        .get("/stream/{track}/{rendition}/index.m3u8", stream::variant)
+        .middleware(ValidateSignature);
 
 }

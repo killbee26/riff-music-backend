@@ -1,12 +1,15 @@
-use laravel::prelude::{Authenticated, Json, Params, Response, ToSpan};
+use std::future::Future;
+
+use laravel::prelude::*;
+use laravel::storage;
 use laravel::str::Uuid;
-use laravel::{storage, url, OrAbort};
 use laravel::stream::TryStreamExt;
+use laravel::url;
 use serde_json::json;
+
 use crate::jobs::transcode_track::BITRATES;
 use crate::models::{Track, User};
 use crate::policies::TrackPolicy;
-
 const LINK_TTL_SECS: i64 = 2 * 60* 60;
 
 
@@ -30,23 +33,25 @@ pub async fn master(Params(track_id): Params<Uuid>) -> laravel::Result<Response>
     let playlist = read_text(&track.hls_master_key()).await?;
 
     let body = rewrite_playlist(&playlist, async |line| {
-        let line = line.replace('\\',"/");
+        let line = line.replace('\\', "/");
         let Some(rate) = BITRATES.iter().find(|r| line.ends_with(&format!("{r}/index.m3u8"))) else {
-            return Err(laravel::Error::msg(format!("unexpected variant line: {line}")))
+            return Err(laravel::Error::msg(format!("unexpected variant line: {line}")));
         };
-        Ok(url::temporary_signed_route(variant,2.hours(),track.id, *rate)?.to_string())
+        url::temporary_signed_route(variant, 2.hours(), (track.id, *rate))
     })
         .await?;
+
+    Ok(playlist_response(body))
 }
 
 
-pub async fn variant(Params((track_id, rendition)): Params<(Uuid, String>) -> laravel::Result<Response> {
+pub async fn variant(Params((track_id, rendition)): Params<(Uuid, String)>) -> laravel::Result<Response> {
     if !BITRATES.contains(&rendition.as_str()) {
         laravel::abort!(404);
     }
     let track = playable(track_id).await?;
     let dir = format!("{}/{rendition}", track.hls_dir());
-    let playlist = read_text(&format!("{dir}/index.m3ud")).await?;
+    let playlist = read_text(&format!("{dir}/index.m3u8")).await?;
 
 
     let body = rewrite_playlist(&playlist, async |line| {
@@ -95,4 +100,11 @@ async fn read_text(key: &str) -> laravel::Result<String> {
         bytes.extend_from_slice(&chunk);
     }
     String::from_utf8(bytes).map_err(|_| laravel::Error::msg("playlist is not in UTF-8"))
+}
+
+fn playlist_response(body: String) -> Response {
+    body.with_headers([
+        ("content-type","application/vnd.apple.mpegurl"),
+        ("cache_control","private, no-store"),
+    ])
 }
