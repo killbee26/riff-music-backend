@@ -5,7 +5,7 @@ use serde_json::json;
 
 
 use crate::http::guards::ApiTokens;
-use crate::http::handlers::{auth, me, stream, tracks};
+use crate::http::handlers::{auth, feed, me, playlists, stream, tracks};
 
 
 pub fn routes(route: &mut Router) {
@@ -21,6 +21,21 @@ pub fn routes(route: &mut Router) {
         route.post("/tracks/{track}/complete", tracks::complete);
 
         route.get("/tracks/{track}/stream", stream::show);
+
+        route.get("/tracks", feed::index);
+        route.get("/me/tracks", feed::mine);
+        route.get("/me/likes", feed::likes);
+        route.put("/tracks/{track}/like", feed::like);
+        route.delete("/tracks/{track}/like", feed::unlike);
+
+        route.get("/playlists", playlists::index);
+        route.post("/playlists", playlists::store);
+        route.get("/playlists/{playlist}", playlists::show);
+        route.patch("/playlists/{playlist}", playlists::update);
+        route.delete("/playlists/{playlist}", playlists::destroy);
+        route.post("/playlists/{playlist}/tracks", playlists::add_track);
+        route.delete("/playlists/{playlist}/tracks/{track}", playlists::remove_track);
+        route.put("/playlists/{playlist}/order", playlists::reorder);
     });
 
     route.prefix("/auth").group(|route| {
