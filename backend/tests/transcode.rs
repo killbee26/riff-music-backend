@@ -47,7 +47,12 @@ fn loudnorm_json_is_found_at_the_end_of_stderr() {
 
 async fn processing_track() -> laravel::Result<Track> {
     let artist = User::factory().artist().create().await?;
-    let track = create!(Track { artist_id: artist.id, title: "Song", status: TrackStatus::Processing }).await?;
+    let track = create!(Track {
+        artist_id: artist.id,
+        title: "Song",
+        status: TrackStatus::Processing
+    })
+    .await?;
     storage::put(&track.source_key(), "fake audio").await?;
     Ok(track)
 }
@@ -89,8 +94,10 @@ async fn a_good_upload_becomes_ready_with_hls_in_storage(app: Application) -> la
 #[laravel::test]
 async fn a_non_audio_file_fails_without_retrying(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("s3")?;
-    let _processes = process::fake()
-        .with("ffprobe *", r#"{"streams":[{"codec_type":"video"}],"format":{"duration":"5"}}"#);
+    let _processes = process::fake().with(
+        "ffprobe *",
+        r#"{"streams":[{"codec_type":"video"}],"format":{"duration":"5"}}"#,
+    );
     let track = processing_track().await?;
 
     // Succeeds as a JOB (so no retries) but the TRACK is failed.
@@ -123,7 +130,11 @@ async fn an_ffmpeg_timeout_fails_the_attempt_so_the_queue_retries(app: Applicati
 async fn a_track_that_is_not_processing_is_left_alone(app: Application) -> laravel::Result<()> {
     let processes = process::fake();
     let artist = User::factory().artist().create().await?;
-    let track = create!(Track { artist_id: artist.id, title: "Song" }).await?; // pending_upload
+    let track = create!(Track {
+        artist_id: artist.id,
+        title: "Song"
+    })
+    .await?; // pending_upload
 
     app.job(TranscodeTrack { track_id: track.id }).await.assert_succeeded();
 

@@ -11,29 +11,33 @@ use serde_json::json;
 
 use crate::http::handlers::feed::TrackCard;
 use crate::models::{Playlist, Track, User};
-use crate::policies:: TrackPolicy;
+use crate::policies::TrackPolicy;
 use crate::policies::playlist::PlaylistPolicy;
 
-#[derive(Debug, Serialize,db::FromRow)]
+#[derive(Debug, Serialize, db::FromRow)]
 pub struct PlaylistSummary {
     pub id: Uuid,
     pub name: String,
-    pub track_count: i64
+    pub track_count: i64,
 }
-
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct PlaylistName {
     #[validate(required, max_length(100))]
-    name: String
+    name: String,
 }
 
-
 ///POST /playlists
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<PlaylistName>) -> laravel::Result<Created<serde_json::Value>> {
-    let playlist = create!(
-        Playlist { owner_id: user.id, name: form.name.trim(),}).await?;
+pub async fn store(
+    user: Authenticated<User>,
+    Valid(form): Valid<PlaylistName>,
+) -> laravel::Result<Created<serde_json::Value>> {
+    let playlist = create!(Playlist {
+        owner_id: user.id,
+        name: form.name.trim(),
+    })
+    .await?;
     Ok(Created(json!({
         "id": playlist.id,
         "name": playlist.name,
@@ -42,20 +46,18 @@ pub async fn store(user: Authenticated<User>, Valid(form): Valid<PlaylistName>) 
 }
 
 ///GET /playlists:mine newest first
-
-pub async fn index(user: Authenticated<User> ) -> laravel::Result<Json<Vec<PlaylistSummary>>> {
+pub async fn index(user: Authenticated<User>) -> laravel::Result<Json<Vec<PlaylistSummary>>> {
     let me = user.id as i64;
     let rows = db::query!(
         "SELECT p.id, p.name, (SELECT count(*) FROM playlist_tracks pt WHERE pt.playlist_id = p.id) AS track_count
          FROM playlists p WHERE p.owner_id = {me}
          ORDER BY p.id DESC"
-    ).select_as::<PlaylistSummary>()
-        .await?;
+    )
+    .select_as::<PlaylistSummary>()
+    .await?;
 
     Ok(Json(rows))
 }
-
-
 
 //GET /playlists/{playlist}: get playlist with its tracks
 
@@ -73,8 +75,8 @@ pub async fn show(user: Authenticated<User>, playlist: Playlist) -> laravel::Res
          WHERE pt.playlist_id = {pid} AND t.status = 'ready'
          ORDER BY pt.position"
     )
-        .select_as::<TrackCard>()
-        .await?;
+    .select_as::<TrackCard>()
+    .await?;
 
     Ok(Json(json!(
         {
@@ -85,11 +87,14 @@ pub async fn show(user: Authenticated<User>, playlist: Playlist) -> laravel::Res
     )))
 }
 
-
 //PATCH /playlist/{playlist}:  rename
-pub async fn update(user:Authenticated<User>, playlist: Playlist, Valid(form): Valid<PlaylistName>) -> laravel::Result<NoContent> {
+pub async fn update(
+    user: Authenticated<User>,
+    playlist: Playlist,
+    Valid(form): Valid<PlaylistName>,
+) -> laravel::Result<NoContent> {
     user.authorize(PlaylistPolicy::manage, &playlist).await?;
-    let  (pid,name,now) = (playlist.id, form.name.trim(), laravel::now().timestamp());
+    let (pid, name, now) = (playlist.id, form.name.trim(), laravel::now().timestamp());
 
     db::query!("UPDATE playlists SET name = {name}, updated_at = {now} WHERE id = {pid}")
         .update()
@@ -97,10 +102,7 @@ pub async fn update(user:Authenticated<User>, playlist: Playlist, Valid(form): V
     Ok(NoContent)
 }
 
-
-
 /// DELETE /playlists/{playlist}: its playlist_tracks rows cascade.
-
 pub async fn destroy(user: Authenticated<User>, playlist: Playlist) -> laravel::Result<NoContent> {
     user.authorize(PlaylistPolicy::manage, &playlist).await?;
     let pid = playlist.id;
@@ -109,31 +111,32 @@ pub async fn destroy(user: Authenticated<User>, playlist: Playlist) -> laravel::
     Ok(NoContent)
 }
 
-
 #[laravel::input]
 #[validate(anyone)]
 pub struct AddTrack {
     #[validate(required)]
-    track_id: Uuid
+    track_id: Uuid,
 }
 
 #[derive(db::FromRow)]
 struct Slot {
     n: i64,
-    next: i32
+    next: i32,
 }
 
 enum Added {
     Ok,
-    Full
+    Full,
 }
 
 pub const MAX_PLAYLIST_TRACKS: i64 = 500;
 
-
-pub async fn add_track(user: Authenticated<User>, playlist: Playlist,Valid(form): Valid<AddTrack>) -> laravel::Result<NoContent> {
+pub async fn add_track(
+    user: Authenticated<User>,
+    playlist: Playlist,
+    Valid(form): Valid<AddTrack>,
+) -> laravel::Result<NoContent> {
     user.authorize(PlaylistPolicy::manage, &playlist).await?;
-
 
     let track = Track::find(form.track_id).await?.or_abort(404)?;
     user.authorize(TrackPolicy::view, &track).await?;
@@ -142,19 +145,21 @@ pub async fn add_track(user: Authenticated<User>, playlist: Playlist,Valid(form)
         invalid!(track_id => "That track is not ready yet.");
     }
 
-    let (pid, tid) = (playlist.id , track.id);
+    let (pid, tid) = (playlist.id, track.id);
     let outcome = db::transaction(async |tx| {
-        db::query!(tx, "SELECT id FROM playlists WHERE id = {pid} FOR UPDATE").select_one().await?;
+        db::query!(tx, "SELECT id FROM playlists WHERE id = {pid} FOR UPDATE")
+            .select_one()
+            .await?;
 
         let slot: Option<Slot> = db::query!(
             tx,
             "SELECT count(*) AS n, COALESCE(MAX(position) + 1, 0) AS next
             FROM playlist_tracks WHERE playlist_id = {pid}"
         )
-            .select_one_as()
-            .await?;
+        .select_one_as()
+        .await?;
 
-        let slot  = slot.unwrap_or(Slot {n: 0, next:0});
+        let slot = slot.unwrap_or(Slot { n: 0, next: 0 });
 
         if slot.n >= MAX_PLAYLIST_TRACKS {
             return Ok(Added::Full);
@@ -167,11 +172,11 @@ pub async fn add_track(user: Authenticated<User>, playlist: Playlist,Valid(form)
              VALUES ({pid}, {tid}, {next})
              ON CONFLICT (playlist_id, track_id) DO NOTHING"
         )
-            .insert()
-            .await?;
+        .insert()
+        .await?;
         Ok(Added::Ok)
     })
-        .await?;
+    .await?;
 
     if let Added::Full = outcome {
         invalid!(track_id => "Playlist can hold at most 500 tacks.");
@@ -179,15 +184,15 @@ pub async fn add_track(user: Authenticated<User>, playlist: Playlist,Valid(form)
     Ok(NoContent)
 }
 
-
 /// DELETE /playlists/{playlist}/tracks/{track}: gaps in positions are fine.
-pub async fn remove_track(user: Authenticated<User>, Params((pid, tid)): Params<(Uuid, Uuid)>) -> laravel::Result<NoContent> {
+pub async fn remove_track(
+    user: Authenticated<User>,
+    Params((pid, tid)): Params<(Uuid, Uuid)>,
+) -> laravel::Result<NoContent> {
     let playlist = Playlist::find(pid).await?.or_abort(404)?;
     user.authorize(PlaylistPolicy::manage, &playlist).await?;
-    db::query!(
-        "DELETE FROm playlist_tracks WHERE playlist_id = {pid} AND track_id = {tid}"
-    )
-    .delete()
+    db::query!("DELETE FROm playlist_tracks WHERE playlist_id = {pid} AND track_id = {tid}")
+        .delete()
         .await?;
     Ok(NoContent)
 }
@@ -196,16 +201,19 @@ pub async fn remove_track(user: Authenticated<User>, Params((pid, tid)): Params<
 #[validate(anyone)]
 pub struct Reorder {
     #[validate(required)]
-    track_ids: Vec<Uuid>
+    track_ids: Vec<Uuid>,
 }
 
 #[derive(db::FromRow)]
 pub struct TrackIdRow {
-track_id: Uuid
+    track_id: Uuid,
 }
 
-
-pub async fn reorder(user: Authenticated<User>, playlist: Playlist, Valid(form): Valid<Reorder>) -> laravel::Result<NoContent> {
+pub async fn reorder(
+    user: Authenticated<User>,
+    playlist: Playlist,
+    Valid(form): Valid<Reorder>,
+) -> laravel::Result<NoContent> {
     user.authorize(PlaylistPolicy::manage, &playlist).await?;
 
     let wanted = form.track_ids.clone();
@@ -216,14 +224,11 @@ pub async fn reorder(user: Authenticated<User>, playlist: Playlist, Valid(form):
 
     let pid = playlist.id;
     let matched = db::transaction(async |tx| {
-        db::query!(
-            tx,
-            "SELECT id from playlists WHERE id = {pid} FOR UPDATE"
-        )
+        db::query!(tx, "SELECT id from playlists WHERE id = {pid} FOR UPDATE")
             .select_one()
             .await?;
 
-        let current: BTreeSet<Uuid> = db::query!(tx,"SELECT track_id FROM playlist_tracks WHERE playlist_id = {pid}")
+        let current: BTreeSet<Uuid> = db::query!(tx, "SELECT track_id FROM playlist_tracks WHERE playlist_id = {pid}")
             .select_as::<TrackIdRow>()
             .await?
             .into_iter()
@@ -241,18 +246,15 @@ pub async fn reorder(user: Authenticated<User>, playlist: Playlist, Valid(form):
                 "UPDATE playlist_tracks SET position = {position}
                 WHERE playlist_id = {pid} AND track_id = {track_id}"
             )
-                .update()
-                .await?;
+            .update()
+            .await?;
         }
         Ok(true)
     })
-        .await?;
+    .await?;
 
     if !matched {
         invalid!(track_ids => "The list must contain exactly rhe playlists current tracks.");
     }
     Ok(NoContent)
 }
-
-
-

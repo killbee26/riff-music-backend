@@ -1,9 +1,9 @@
+use app::auth::tokens;
 use app::models::User;
 use laravel::auth::ResetPasswordEmail;
 use laravel::mail;
-use laravel::testing::prelude::*;
-use app::auth::tokens;
 use laravel::str;
+use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn a_known_email_gets_a_reset_link(app: Application) -> laravel::Result<()> {
@@ -32,7 +32,6 @@ async fn an_unknown_email_gets_the_same_answer_and_no_mail(app: Application) -> 
     assert_eq!(mail.queued::<ResetPasswordEmail>().len(), 0);
     Ok(())
 }
-
 
 #[laravel::test]
 async fn resetting_the_password_logs_out_every_device(app: Application) -> laravel::Result<()> {
@@ -74,4 +73,3 @@ async fn resetting_the_password_logs_out_every_device(app: Application) -> larav
 
     Ok(())
 }
-

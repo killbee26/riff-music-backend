@@ -7,6 +7,6 @@ pub struct Sentry {
 }
 #[derive(Clone, Section)]
 pub struct Google {
-    #[env("GOOGLE_CLIENT_IDS", separator=",")]
+    #[env("GOOGLE_CLIENT_IDS", separator = ",")]
     pub client_ids: Vec<String>,
 }

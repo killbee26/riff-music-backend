@@ -8,10 +8,8 @@ use crate::models::{ApiToken, TokenKind, User};
 #[singleton]
 pub struct ApiTokens;
 
-
 impl RequestGuard for ApiTokens {
     type User = User;
-
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
         let Some(token) = request.bearer_token() else {
@@ -26,14 +24,13 @@ impl RequestGuard for ApiTokens {
             ApiToken::token_hash.eq(tokens::hash(token))
                 & ApiToken::kind.eq(TokenKind::Access)
                 & ApiToken::revoked_at.is_null(),
-        ).await?;
+        )
+        .await?;
 
-        let Some(access) = found else {
-            return Ok(None)
-        };
+        let Some(access) = found else { return Ok(None) };
 
         if access.expires_at <= laravel::now().timestamp() {
-            return Ok(None)
+            return Ok(None);
         };
 
         User::find(access.user_id).await

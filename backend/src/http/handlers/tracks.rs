@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
 use laravel::db;
 use laravel::http::Created;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::validation::invalid;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use crate::http::resources::TrackResource;
 use crate::jobs::transcode_track::TranscodeTrack;
@@ -21,22 +21,21 @@ pub struct StoreTrack {
     #[validate(max_length(32))]
     license: Option<String>,
     #[validate(max_length(500))]
-    attribution: Option<String>
+    attribution: Option<String>,
 }
 
-pub async fn store(user: Authenticated<User>, Valid(form): Valid<StoreTrack>) ->  laravel::Result<Created<Value>> {
+pub async fn store(user: Authenticated<User>, Valid(form): Valid<StoreTrack>) -> laravel::Result<Created<Value>> {
     user.authorize(TrackPolicy::create, ()).await?;
 
-    let track = create!( Track {
+    let track = create!(Track {
         artist_id: user.id,
         title: form.title.trim(),
         license: form.license.clone(),
         attribution: form.attribution.clone(),
     })
-        .await?;
+    .await?;
 
     let upload = storage::temporary_upload_url(&track.source_key(), 15.minutes()).await?;
-
 
     let headers: BTreeMap<String, String> = upload
         .headers
@@ -77,22 +76,20 @@ pub async fn complete(user: Authenticated<User>, track: Track) -> laravel::Resul
             "UPDATE tracks
              SET status = 'processing', failure_reason = NULL, size_bytes = {size}, updated_at = {now}
              WHERE id = {id} AND status IN ('pending_upload', 'failed')"
-            )
-            .update()
-            .await?;
+        )
+        .update()
+        .await?;
 
         if moved == 1 {
-            TranscodeTrack {track_id: id}.dispatch().await?;
+            TranscodeTrack { track_id: id }.dispatch().await?;
         }
 
         Ok(())
-        })
-        .await?;
+    })
+    .await?;
     let fresh = Track::find(id).await?.or_abort(404)?;
     Ok(Json(TrackResource::from(&fresh)))
 }
-
-
 
 pub async fn show(user: Authenticated<User>, track: Track) -> laravel::Result<Json<TrackResource>> {
     user.authorize(TrackPolicy::view, &track).await?;

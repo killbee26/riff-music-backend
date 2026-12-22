@@ -1,20 +1,19 @@
+use laravel::Enum;
 use laravel::model::{BelongsTo, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
-use laravel::Enum;
 
 use crate::models::User;
 
-#[derive(Enum, Copy, Clone,Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all="snake_case")]
+#[derive(Enum, Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TrackStatus {
     PendingUpload,
     Processing,
     Ready,
-    Failed
+    Failed,
 }
-
 
 #[model]
 pub struct Track {

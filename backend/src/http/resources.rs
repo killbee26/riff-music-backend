@@ -1,7 +1,7 @@
-use laravel::str::Uuid;
-use serde::Serialize;
 use crate::auth::tokens::TokenPair;
 use crate::models::{Role, Track, TrackStatus, User};
+use laravel::str::Uuid;
+use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct UserResource {
@@ -12,14 +12,12 @@ pub struct UserResource {
     pub email_verified: bool,
 }
 
-
 #[derive(Serialize)]
 pub struct AuthResponse {
     pub user: UserResource,
     #[serde(flatten)]
-    pub tokens: TokenPair
+    pub tokens: TokenPair,
 }
-
 
 #[derive(Serialize)]
 pub struct TrackResource {
@@ -30,7 +28,6 @@ pub struct TrackResource {
     pub artist_id: u64,
     pub failure_reason: Option<String>,
 }
-
 
 impl From<&Track> for TrackResource {
     fn from(track: &Track) -> Self {

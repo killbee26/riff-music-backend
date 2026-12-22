@@ -10,7 +10,9 @@ const KID: &str = "test-key-1";
 const CLIENT_ID: &str = "test-client.apps.googleusercontent.com";
 
 fn google_app() -> Application {
-    app::testing::configure().with_env("GOOGLE_CLIENT_IDS", CLIENT_ID).create()
+    app::testing::configure()
+        .with_env("GOOGLE_CLIENT_IDS", CLIENT_ID)
+        .create()
 }
 
 /// Our test public key, published the way Google publishes its keys.
@@ -65,8 +67,14 @@ async fn signing_in_twice_reuses_the_same_account(app: Application) -> laravel::
     let _http = client::fake().with("googleapis.com/oauth2/v3/certs", fake_google_keys());
     let token = sign(&claims("g-2", "same@gmail.com"));
 
-    app.post("/api/v1/auth/google").json(json!({ "id_token": token.clone() })).await.assert_ok();
-    app.post("/api/v1/auth/google").json(json!({ "id_token": token })).await.assert_ok();
+    app.post("/api/v1/auth/google")
+        .json(json!({ "id_token": token.clone() }))
+        .await
+        .assert_ok();
+    app.post("/api/v1/auth/google")
+        .json(json!({ "id_token": token }))
+        .await
+        .assert_ok();
 
     app.assert_database_count("users", 1).await;
     Ok(())
@@ -110,7 +118,10 @@ async fn a_token_for_another_app_is_rejected(app: Application) -> laravel::Resul
     let mut c = claims("g-5", "x@gmail.com");
     c["aud"] = json!("someone-elses-app.apps.googleusercontent.com");
 
-    app.post("/api/v1/auth/google").json(json!({ "id_token": sign(&c) })).await.assert_status(401);
+    app.post("/api/v1/auth/google")
+        .json(json!({ "id_token": sign(&c) }))
+        .await
+        .assert_status(401);
     Ok(())
 }
 
@@ -120,7 +131,10 @@ async fn an_expired_token_is_rejected(app: Application) -> laravel::Result<()> {
     let mut c = claims("g-6", "x@gmail.com");
     c["exp"] = json!(get_current_timestamp() - 3600);
 
-    app.post("/api/v1/auth/google").json(json!({ "id_token": sign(&c) })).await.assert_status(401);
+    app.post("/api/v1/auth/google")
+        .json(json!({ "id_token": sign(&c) }))
+        .await
+        .assert_status(401);
     Ok(())
 }
 
@@ -130,7 +144,10 @@ async fn an_unverified_google_email_is_rejected(app: Application) -> laravel::Re
     let mut c = claims("g-7", "x@gmail.com");
     c["email_verified"] = json!(false);
 
-    app.post("/api/v1/auth/google").json(json!({ "id_token": sign(&c) })).await.assert_status(401);
+    app.post("/api/v1/auth/google")
+        .json(json!({ "id_token": sign(&c) }))
+        .await
+        .assert_status(401);
     Ok(())
 }
 
@@ -144,8 +161,11 @@ async fn an_hs256_token_is_rejected(app: Application) -> laravel::Result<()> {
         &claims("g-8", "x@gmail.com"),
         &EncodingKey::from_secret(b"guess").unwrap(),
     )
-        .unwrap();
+    .unwrap();
 
-    app.post("/api/v1/auth/google").json(json!({ "id_token": forged })).await.assert_status(401);
+    app.post("/api/v1/auth/google")
+        .json(json!({ "id_token": forged }))
+        .await
+        .assert_status(401);
     Ok(())
 }

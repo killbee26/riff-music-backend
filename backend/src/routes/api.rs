@@ -3,10 +3,8 @@ use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 use serde_json::json;
 
-
 use crate::http::guards::ApiTokens;
 use crate::http::handlers::{auth, feed, me, playlists, stream, tracks};
-
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -60,5 +58,4 @@ pub fn routes(route: &mut Router) {
     route
         .get("/stream/{track}/{rendition}/index.m3u8", stream::variant)
         .middleware(ValidateSignature);
-
 }

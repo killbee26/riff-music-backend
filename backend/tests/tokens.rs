@@ -63,7 +63,8 @@ async fn the_database_never_stores_the_plain_token(app: Application) -> laravel:
     let user = User::factory().create().await?;
     let pair = tokens::issue_pair(&user, str::uuid7(), None).await?;
 
-    app.assert_database_has("api_tokens", json!({ "token_hash": tokens::hash(&pair.access_token) })).await;
+    app.assert_database_has("api_tokens", json!({ "token_hash": tokens::hash(&pair.access_token) }))
+        .await;
     app.assert_database_count("api_tokens", 2).await;
 
     Ok(())

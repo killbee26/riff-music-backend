@@ -1,12 +1,10 @@
-use laravel::auth::{policy, Access};
-use crate::models::{User, Track};
+use crate::models::{Track, User};
+use laravel::auth::{Access, policy};
 
 pub struct TrackPolicy;
 
 #[policy]
 impl TrackPolicy {
-
-
     fn before(user: &User) -> Option<bool> {
         user.is_admin().then_some(true)
     }
@@ -15,7 +13,7 @@ impl TrackPolicy {
         user.is_artist()
     }
 
-    pub fn view(user: &User,track: &Track) -> Access {
+    pub fn view(user: &User, track: &Track) -> Access {
         if track.is_playable() || track.artist_id == user.id {
             Access::allow()
         } else {
@@ -23,7 +21,7 @@ impl TrackPolicy {
         }
     }
 
-    pub fn manage(user:&User, track:&Track) -> Access {
+    pub fn manage(user: &User, track: &Track) -> Access {
         if track.artist_id == user.id {
             Access::allow()
         } else {

@@ -1,18 +1,17 @@
-use std::path::{Path, PathBuf};
+use crate::models::{Track, TrackStatus};
 use laravel::prelude::ToSpan;
 use laravel::process::Process;
-use laravel::queue::{job, Queueable};
-use laravel::{db, storage};
+use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use laravel::stream::TryStreamExt;
+use laravel::{db, storage};
 use serde::Deserialize;
+use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
-use crate::models::{Track, TrackStatus};
 
 pub const MAX_DURATION_MS: i64 = 15 * 60 * 1000;
 pub const TARGET_LUFS: f64 = -14.0;
-pub const BITRATES: [&str; 3] = ["64k","128k","256k"];
-
+pub const BITRATES: [&str; 3] = ["64k", "128k", "256k"];
 
 /// A user-facing reason. Returned when the INPUT is bad, so retrying won't help.
 type Rejection = &'static str;
@@ -38,7 +37,6 @@ impl TranscodeTrack {
         let input = work.path().join("source");
         download(&track.source_key(), &input).await?;
 
-
         let duration_ms = match probe(&input).await? {
             Ok(ms) => ms,
             Err(reason) => return mark_failed(track.id, reason).await,
@@ -46,7 +44,7 @@ impl TranscodeTrack {
 
         let loudness = match measure_loudness(&input).await? {
             Ok(measured) => measured,
-            Err(reason) => return mark_failed(track.id,reason).await,
+            Err(reason) => return mark_failed(track.id, reason).await,
         };
 
         let out_dir = work.path().join("hls");
@@ -59,7 +57,6 @@ impl TranscodeTrack {
         }
 
         mark_ready(track.id, duration_ms, loudness.lufs()).await
-
     }
 
     async fn failed(self, error: &laravel::Error) -> laravel::Result<()> {
@@ -68,12 +65,11 @@ impl TranscodeTrack {
     }
 }
 
-
 #[derive(Deserialize)]
 struct FfProbeOutput {
     #[serde(default)]
     streams: Vec<FfProbeStream>,
-    format: Option<FfProbeFormat>
+    format: Option<FfProbeFormat>,
 }
 
 #[derive(Deserialize)]
@@ -82,18 +78,15 @@ struct FfProbeStream {
 }
 #[derive(Deserialize)]
 struct FfProbeFormat {
-    duration: Option<String>
+    duration: Option<String>,
 }
-
 
 pub fn parse_probe(json: &str) -> Result<i64, Rejection> {
     let out: FfProbeOutput = serde_json::from_str(json).map_err(|_| "The file could not be read as audio")?;
 
-
     if !out.streams.iter().any(|s| s.codec_type == "audio") {
-        return Err("The file has no audio.")
+        return Err("The file has no audio.");
     }
-
 
     let seconds: f64 = out
         .format
@@ -101,37 +94,39 @@ pub fn parse_probe(json: &str) -> Result<i64, Rejection> {
         .and_then(|d| d.parse().ok())
         .ok_or("Could not determine the track length.")?;
 
-    let ms = (seconds * 1000.0).round()as i64;
+    let ms = (seconds * 1000.0).round() as i64;
     if ms <= 0 {
-        return Err("Could not determine the track length.")
+        return Err("Could not determine the track length.");
     }
 
     if ms > MAX_DURATION_MS {
-        return Err("Tracks can be at most 15 minutes long.")
+        return Err("Tracks can be at most 15 minutes long.");
     }
     Ok(ms)
 }
 
-
 async fn probe(input: &Path) -> laravel::Result<Result<i64, Rejection>> {
     let input = path_str(input);
     let result = Process::new([
-        "ffprobe","-v","error",
-        "-show_entries","stream=codec_type:format=duration",
-        "-of","json",
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "stream=codec_type:format=duration",
+        "-of",
+        "json",
         input.as_str(),
     ])
-        .timeout(1.minutes())
-        .run()
-        .await?;
+    .timeout(1.minutes())
+    .run()
+    .await?;
 
     if result.failed() {
-        return Ok(Err("The file could not be read as an audio."))
+        return Ok(Err("The file could not be read as an audio."));
     }
 
     Ok(parse_probe(&result.output()))
 }
-
 
 // ───────────── ffmpeg pass 1: measure loudness ─────────────
 
@@ -144,7 +139,6 @@ pub struct Loudness {
     pub target_offset: String,
 }
 
-
 impl Loudness {
     pub fn lufs(&self) -> f32 {
         self.input_i.parse().unwrap_or(TARGET_LUFS as f32)
@@ -153,7 +147,7 @@ impl Loudness {
 
 /// loudnorm prints a JSON block at the end of stderr; take the last {...}.
 pub fn parse_loudnorm(stderr: &str) -> Option<Loudness> {
-    let start =  stderr.rfind('{')?;
+    let start = stderr.rfind('{')?;
     let end = stderr.rfind('}')?;
 
     if end < start {
@@ -167,16 +161,22 @@ async fn measure_loudness(input: &Path) -> laravel::Result<Result<Loudness, Reje
     let input = path_str(input);
     let filter = format!("loudnorm=I={TARGET_LUFS}:TP=-1.5:LRA=11:print_format=json");
     let result = Process::new([
-        "ffmpeg", "-hide_banner", "-nostats",
-        "-i", input.as_str(),
-        "-af", filter.as_str(),
-        "-f","null","-"
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        "-i",
+        input.as_str(),
+        "-af",
+        filter.as_str(),
+        "-f",
+        "null",
+        "-",
     ])
-        .timeout(3.minutes())
-        .idle_timeout(60.seconds())
-        .run()
-        .await?
-        .ensure_successful()?;
+    .timeout(3.minutes())
+    .idle_timeout(60.seconds())
+    .run()
+    .await?
+    .ensure_successful()?;
 
     match parse_loudnorm(&result.error_output()) {
         // A silent file measures as "-inf": there's nothing to normalize or play.
@@ -210,28 +210,34 @@ pub fn hls_args(input: &str, out_dir: &Path, l: &Loudness) -> Vec<String> {
         args.extend(["-map".into(), format!("[a{i}]")]);
     }
     args.extend(["-c:a".into(), "aac".into()]);
-    for (i,rate) in BITRATES.iter().enumerate() {
+    for (i, rate) in BITRATES.iter().enumerate() {
         args.extend([format!("-b:a:{i}"), rate.to_string()]);
     }
 
     args.extend(
         [
-            "-ac", "2",
-            "-f", "hls",
-            "-hls_time", "6",
-            "-hls_playlist_type", "vod",
-            "-hls_segment_filename", &path_str(&out_dir.join("%v").join("seg_%03d.ts")),
-            "-master_pl_name", "master.m3u8",
-            "-var_stream_map", &stream_map,
+            "-ac",
+            "2",
+            "-f",
+            "hls",
+            "-hls_time",
+            "6",
+            "-hls_playlist_type",
+            "vod",
+            "-hls_segment_filename",
+            &path_str(&out_dir.join("%v").join("seg_%03d.ts")),
+            "-master_pl_name",
+            "master.m3u8",
+            "-var_stream_map",
+            &stream_map,
             &path_str(&out_dir.join("%v").join("index.m3u8")),
         ]
-            .iter()
-            .map(|s| s.to_string()),
+        .iter()
+        .map(|s| s.to_string()),
     );
 
     args
 }
-
 
 async fn encode_hls(input: &Path, out_dir: &Path, loudness: &Loudness) -> laravel::Result<()> {
     for rate in BITRATES {
@@ -243,9 +249,8 @@ async fn encode_hls(input: &Path, out_dir: &Path, loudness: &Loudness) -> larave
         .run()
         .await?
         .ensure_successful()?;
-        Ok(())
+    Ok(())
 }
-
 
 async fn download(key: &str, to: &Path) -> laravel::Result<()> {
     let mut source = storage::read_stream(key).await?;
@@ -270,7 +275,11 @@ async fn upload_dir(dir: &Path, prefix: &str) -> laravel::Result<usize> {
                 continue;
             }
             // Windows paths use '\', storage keys must use '/'.
-            let relative = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+            let relative = path
+                .strip_prefix(dir)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
             let bytes = tokio::fs::read(&path).await?;
             storage::put(&format!("{prefix}/{relative}"), bytes).await?;
             count += 1;
@@ -286,8 +295,8 @@ async fn mark_ready(id: Uuid, duration_ms: i64, lufs: f32) -> laravel::Result<()
                 failure_reason = NULL, updated_at = {now}
          WHERE id = {id} AND status = 'processing'"
     )
-        .update()
-        .await?;
+    .update()
+    .await?;
     Ok(())
 }
 
@@ -297,15 +306,14 @@ async fn mark_failed(id: Uuid, reason: &str) -> laravel::Result<()> {
         "UPDATE tracks SET status = 'failed', failure_reason = {reason}, updated_at = {now}
          WHERE id = {id} AND status = 'processing'"
     )
-        .update()
-        .await?;
+    .update()
+    .await?;
     Ok(())
 }
 
 fn path_str(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
-
 
 struct WorkDir(PathBuf);
 

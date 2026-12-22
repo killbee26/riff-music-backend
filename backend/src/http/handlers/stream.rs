@@ -10,8 +10,7 @@ use serde_json::json;
 use crate::jobs::transcode_track::BITRATES;
 use crate::models::{Track, User};
 use crate::policies::TrackPolicy;
-const LINK_TTL_SECS: i64 = 2 * 60* 60;
-
+const LINK_TTL_SECS: i64 = 2 * 60 * 60;
 
 pub async fn show(user: Authenticated<User>, track: Track) -> laravel::Result<Json<serde_json::Value>> {
     user.authorize(TrackPolicy::view, &track).await?;
@@ -19,7 +18,6 @@ pub async fn show(user: Authenticated<User>, track: Track) -> laravel::Result<Js
     if !track.is_playable() {
         laravel::abort!(409, "This track is still processing!");
     }
-
 
     let url = url::temporary_signed_route(master, 2.hours(), track.id)?;
     Ok(Json(json!({
@@ -39,11 +37,10 @@ pub async fn master(Params(track_id): Params<Uuid>) -> laravel::Result<Response>
         };
         url::temporary_signed_route(variant, 2.hours(), (track.id, *rate))
     })
-        .await?;
+    .await?;
 
     Ok(playlist_response(body))
 }
-
 
 pub async fn variant(Params((track_id, rendition)): Params<(Uuid, String)>) -> laravel::Result<Response> {
     if !BITRATES.contains(&rendition.as_str()) {
@@ -53,19 +50,20 @@ pub async fn variant(Params((track_id, rendition)): Params<(Uuid, String)>) -> l
     let dir = format!("{}/{rendition}", track.hls_dir());
     let playlist = read_text(&format!("{dir}/index.m3u8")).await?;
 
-
     let body = rewrite_playlist(&playlist, async |line| {
-        let name = line.split(['/','\\']).next().unwrap_or(&line);
-        Ok(storage::temporary_url(&format!("{dir}/{name}"), 2.hours()).await?.to_string())
+        let name = line.split(['/', '\\']).next().unwrap_or(&line);
+        Ok(storage::temporary_url(&format!("{dir}/{name}"), 2.hours())
+            .await?
+            .to_string())
     })
-        .await?;
+    .await?;
 
     Ok(playlist_response(body))
 }
 
 pub async fn rewrite_playlist<F, Fut>(playlist: &str, mut sign: F) -> laravel::Result<String>
 where
-    F: FnMut(String)-> Fut,
+    F: FnMut(String) -> Fut,
     Fut: Future<Output = laravel::Result<String>>,
 {
     let mut out = String::with_capacity(playlist.len() * 3);
@@ -82,8 +80,7 @@ where
     Ok(out)
 }
 
-
-async fn playable(track_id:Uuid) -> laravel::Result<Track> {
+async fn playable(track_id: Uuid) -> laravel::Result<Track> {
     let track = Track::find(track_id).await?.or_abort(404)?;
 
     if !track.is_playable() {
@@ -91,7 +88,6 @@ async fn playable(track_id:Uuid) -> laravel::Result<Track> {
     }
     Ok(track)
 }
-
 
 async fn read_text(key: &str) -> laravel::Result<String> {
     let mut file = storage::read_stream(key).await?;
@@ -104,7 +100,7 @@ async fn read_text(key: &str) -> laravel::Result<String> {
 
 fn playlist_response(body: String) -> Response {
     body.with_headers([
-        ("content-type","application/vnd.apple.mpegurl"),
-        ("cache_control","private, no-store"),
+        ("content-type", "application/vnd.apple.mpegurl"),
+        ("cache_control", "private, no-store"),
     ])
 }

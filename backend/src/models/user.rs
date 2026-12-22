@@ -1,19 +1,18 @@
+use laravel::Enum;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
-use laravel::Enum;
-use laravel::mail::Address;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone,Copy, Debug, PartialEq,Serialize,Deserialize,Enum)]
-#[serde(rename_all="snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
 pub enum Role {
     Listener,
     Artist,
-    Admin
+    Admin,
 }
-
 
 #[model]
 #[derive(Authenticatable)]
@@ -33,7 +32,6 @@ pub struct User {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
-
 
 impl User {
     pub fn is_artist(&self) -> bool {
@@ -71,4 +69,3 @@ impl UserFactory {
         self.state(|user, _| user.role(Role::Artist))
     }
 }
-

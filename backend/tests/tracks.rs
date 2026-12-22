@@ -38,7 +38,11 @@ async fn an_artist_gets_a_presigned_upload_url(app: Application) -> laravel::Res
 async fn completing_without_a_file_is_rejected(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("s3")?;
     let artist = User::factory().artist().create().await?;
-    let track = create!(Track { artist_id: artist.id, title: "Song" }).await?;
+    let track = create!(Track {
+        artist_id: artist.id,
+        title: "Song"
+    })
+    .await?;
 
     app.post(format!("/api/v1/tracks/{}/complete", track.id))
         .acting_as(&artist)
@@ -52,7 +56,11 @@ async fn completing_twice_queues_exactly_one_job(app: Application) -> laravel::R
     let _disk = storage::fake("s3")?;
     let queue = queue::fake();
     let artist = User::factory().artist().create().await?;
-    let track = create!(Track { artist_id: artist.id, title: "Song" }).await?;
+    let track = create!(Track {
+        artist_id: artist.id,
+        title: "Song"
+    })
+    .await?;
     storage::put(&track.source_key(), "fake audio bytes").await?;
 
     for _ in 0..2 {
@@ -73,7 +81,11 @@ async fn another_artist_cannot_complete_my_track(app: Application) -> laravel::R
     let _disk = storage::fake("s3")?;
     let owner = User::factory().artist().create().await?;
     let intruder = User::factory().artist().create().await?;
-    let track = create!(Track { artist_id: owner.id, title: "Mine" }).await?;
+    let track = create!(Track {
+        artist_id: owner.id,
+        title: "Mine"
+    })
+    .await?;
 
     app.post(format!("/api/v1/tracks/{}/complete", track.id))
         .acting_as(&intruder)
@@ -86,9 +98,19 @@ async fn another_artist_cannot_complete_my_track(app: Application) -> laravel::R
 async fn unfinished_tracks_are_invisible_to_others(app: Application) -> laravel::Result<()> {
     let owner = User::factory().artist().create().await?;
     let listener = User::factory().create().await?;
-    let track = create!(Track { artist_id: owner.id, title: "WIP" }).await?;
+    let track = create!(Track {
+        artist_id: owner.id,
+        title: "WIP"
+    })
+    .await?;
 
-    app.get(format!("/api/v1/tracks/{}", track.id)).acting_as(&listener).await.assert_status(404);
-    app.get(format!("/api/v1/tracks/{}", track.id)).acting_as(&owner).await.assert_ok();
+    app.get(format!("/api/v1/tracks/{}", track.id))
+        .acting_as(&listener)
+        .await
+        .assert_status(404);
+    app.get(format!("/api/v1/tracks/{}", track.id))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
     Ok(())
 }

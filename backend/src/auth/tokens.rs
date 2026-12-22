@@ -15,8 +15,6 @@ pub const REFRESH_PREFIX: &str = "riff_rt_";
 pub const ACCESS_TTL_MINUTES: i64 = 15;
 pub const REFRESH_TTL_DAYS: i64 = 30;
 
-
-
 /// The columns refresh needs, read with a row lock.
 /// Postgres computes `revoked` / `expired`, so we don't decode timestamps in Rust.
 #[derive(Debug, db::FromRow)]
@@ -29,9 +27,8 @@ struct RefreshRow {
     expired: bool,
 }
 
-
 pub enum RefreshOutcome {
-    Rotated(User, TokenPair),
+    Rotated(Box<User>, TokenPair),
     Reused,
     Invalid,
 }
@@ -41,9 +38,8 @@ pub struct TokenPair {
     pub token_type: &'static str,
     pub access_token: String,
     pub expires_in: i64,
-    pub refresh_token: String
+    pub refresh_token: String,
 }
-
 
 /// SHA-256 → 64 lowercase hex chars (matches the api_tokens_hash_format_check constraint).
 /// hashing function
@@ -64,16 +60,11 @@ pub async fn revoke_family(family_id: Uuid) -> laravel::Result<u64> {
         "UPDATE api_tokens SET revoked_at = {now}, updated_at = {now}
          WHERE family_id = {family_id} AND revoked_at IS NULL"
     )
-        .update()
-        .await
+    .update()
+    .await
 }
 
-
-pub async fn issue_pair(
-    user: &User,
-    family_id: Uuid,
-    device_name: Option<String>,
-) -> laravel::Result<TokenPair> {
+pub async fn issue_pair(user: &User, family_id: Uuid, device_name: Option<String>) -> laravel::Result<TokenPair> {
     let now = laravel::now();
     let access = generate(ACCESS_PREFIX);
     let refresh = generate(REFRESH_PREFIX);
@@ -85,8 +76,8 @@ pub async fn issue_pair(
         token_hash: hash(&access),
         device_name: device_name.clone(),
         expires_at: now.plus(ACCESS_TTL_MINUTES.minutes()).timestamp(),
-    }).await?;
-
+    })
+    .await?;
 
     create!(ApiToken {
         user_id: user.id,
@@ -95,8 +86,8 @@ pub async fn issue_pair(
         token_hash: hash(&refresh),
         device_name: device_name,
         expires_at: now.plus(REFRESH_TTL_DAYS.days()).timestamp(),
-    }).await?;
-
+    })
+    .await?;
 
     Ok(TokenPair {
         token_type: "Bearer",
@@ -105,7 +96,6 @@ pub async fn issue_pair(
         refresh_token: refresh,
     })
 }
-
 
 pub async fn rotate(refresh_token: &str) -> laravel::Result<RefreshOutcome> {
     if !refresh_token.starts_with(REFRESH_PREFIX) {
@@ -125,8 +115,8 @@ pub async fn rotate(refresh_token: &str) -> laravel::Result<RefreshOutcome> {
              WHERE token_hash = {token_hash} AND kind = 'refresh'
              FOR UPDATE"
         )
-            .select_one_as()
-            .await?;
+        .select_one_as()
+        .await?;
 
         let Some(row) = row else {
             return Ok(RefreshOutcome::Invalid);
@@ -140,7 +130,6 @@ pub async fn rotate(refresh_token: &str) -> laravel::Result<RefreshOutcome> {
         if row.expired {
             return Ok(RefreshOutcome::Invalid);
         }
-
 
         let Some(user) = User::find(row.user_id as u64).await? else {
             return Ok(RefreshOutcome::Invalid);
@@ -156,11 +145,11 @@ pub async fn rotate(refresh_token: &str) -> laravel::Result<RefreshOutcome> {
              SET replaced_by = (SELECT id FROM api_tokens WHERE token_hash = {new_hash})
              WHERE id = {old_id}"
         )
-            .update()
-            .await?;
-        Ok(RefreshOutcome::Rotated(user, pair))
+        .update()
+        .await?;
+        Ok(RefreshOutcome::Rotated(Box::new(user), pair))
     })
-        .await
+    .await
 }
 
 /// Logs a user out everywhere (used after a password reset).
@@ -170,8 +159,6 @@ pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<u64> {
         "UPDATE api_tokens SET revoked_at = {now}, updated_at = {now}
          WHERE user_id = {id} AND revoked_at IS NULL"
     )
-        .update()
-        .await
+    .update()
+    .await
 }
-
-

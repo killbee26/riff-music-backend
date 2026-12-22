@@ -1,7 +1,7 @@
-use laravel::model::{model, BelongsTo};
+use crate::models::User;
+use laravel::model::{BelongsTo, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use crate::models::User;
 
 #[model]
 pub struct Playlist {
@@ -10,7 +10,6 @@ pub struct Playlist {
     pub name: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
-
 
     #[belongs_to]
     pub owner: BelongsTo<User>,

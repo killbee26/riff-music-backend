@@ -1,15 +1,15 @@
-use jsonwebtoken::{decode_header, Algorithm, DecodingKey, Validation, decode};
+use crate::models::User;
 use jsonwebtoken::jwk::JwkSet;
-use laravel::{cache, db, OrAbort};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::prelude::ToSpan;
+use laravel::{OrAbort, cache, db};
 use serde::Deserialize;
-use crate::models::User;
 
 pub const CERTS_URL: &str = "https://www.googleapis.com/oauth2/v3/certs";
 const JWKS_CACHE_KEY: &str = "google.jwks";
-const ISSUERS: [&str; 2] = ["accounts.google.com","https://accounts.google.com"];
+const ISSUERS: [&str; 2] = ["accounts.google.com", "https://accounts.google.com"];
 
 #[derive(Debug, Deserialize)]
 pub struct GoogleIdentity {
@@ -20,7 +20,6 @@ pub struct GoogleIdentity {
     pub name: Option<String>,
 }
 
-
 async fn google_keys(force_refresh: bool) -> laravel::Result<JwkSet> {
     if force_refresh {
         cache::forget(JWKS_CACHE_KEY).await?;
@@ -28,12 +27,11 @@ async fn google_keys(force_refresh: bool) -> laravel::Result<JwkSet> {
     cache::remember(JWKS_CACHE_KEY, 1.hour(), async || {
         let keys: JwkSet = client::get(CERTS_URL).timeout(5.seconds()).await?.json()?;
         Ok(keys)
-    } )
-        .await
+    })
+    .await
 }
 
-
-pub async fn verify(id_token: &str,client_ids: &[String]) -> laravel::Result<Option<GoogleIdentity>> {
+pub async fn verify(id_token: &str, client_ids: &[String]) -> laravel::Result<Option<GoogleIdentity>> {
     if client_ids.is_empty() {
         return Ok(None);
     }
@@ -45,10 +43,7 @@ pub async fn verify(id_token: &str,client_ids: &[String]) -> laravel::Result<Opt
     if header.alg != Algorithm::RS256 {
         return Ok(None);
     }
-    let Some(kid) = header.kid else {
-        return Ok(None)
-    };
-
+    let Some(kid) = header.kid else { return Ok(None) };
 
     let mut keys = google_keys(false).await?;
     if keys.find(&kid).is_none() {
@@ -64,7 +59,7 @@ pub async fn verify(id_token: &str,client_ids: &[String]) -> laravel::Result<Opt
     let mut validation = Validation::new(Algorithm::RS256);
     validation.set_audience(client_ids);
     validation.set_issuer(&ISSUERS);
-    validation.set_required_spec_claims(&["exp","iss","aud","sub"]);
+    validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
 
     let Ok(data) = decode::<GoogleIdentity>(id_token, &key, &validation) else {
         return Ok(None);
@@ -77,19 +72,16 @@ pub async fn verify(id_token: &str,client_ids: &[String]) -> laravel::Result<Opt
     Ok(Some(data.claims))
 }
 
-
 pub async fn find_or_create_user(identity: &GoogleIdentity) -> laravel::Result<User> {
     let email = identity.email.to_lowercase();
     let sub = identity.sub.clone();
 
-    if let Some(user) =
-        User::first_where(User::provider.eq("google") & User::provider_id.eq(&sub)).await?
-    {
+    if let Some(user) = User::first_where(User::provider.eq("google") & User::provider_id.eq(&sub)).await? {
         return Ok(user);
     }
 
     if let Some(user) = User::first_where(User::email.eq(&email)).await? {
-        let (id, now) = (user.id as i64,laravel::now().timestamp());
+        let (id, now) = (user.id as i64, laravel::now().timestamp());
 
         db::query!(
             "UPDATE users SET
@@ -100,13 +92,11 @@ pub async fn find_or_create_user(identity: &GoogleIdentity) -> laravel::Result<U
                 updated_at = {now}
              WHERE id = {id}"
         )
-            .update()
-            .await?;
-
+        .update()
+        .await?;
 
         return User::find(user.id).await?.or_abort(500);
     }
-
 
     let name = identity.name.clone().unwrap_or_else(|| email.clone());
 
@@ -117,6 +107,5 @@ pub async fn find_or_create_user(identity: &GoogleIdentity) -> laravel::Result<U
         provider: "google",
         provider_id: &sub
     })
-        .await
-
+    .await
 }

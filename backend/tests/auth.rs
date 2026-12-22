@@ -1,4 +1,4 @@
-use app::models::{User};
+use app::models::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -32,13 +32,17 @@ async fn register_lowercases_the_email(app: Application) -> laravel::Result<()> 
         .await
         .assert_status(201);
 
-    app.assert_database_has("users", json!({ "email": "kavan@example.com" })).await;
+    app.assert_database_has("users", json!({ "email": "kavan@example.com" }))
+        .await;
     Ok(())
 }
 
 #[laravel::test]
 async fn register_rejects_an_email_taken_in_different_case(app: Application) -> laravel::Result<()> {
-    app.post("/api/v1/auth/register").json(register_payload("kavan@example.com")).await.assert_status(201);
+    app.post("/api/v1/auth/register")
+        .json(register_payload("kavan@example.com"))
+        .await
+        .assert_status(201);
 
     app.post("/api/v1/auth/register")
         .json(register_payload("KAVAN@example.com"))
@@ -96,7 +100,10 @@ async fn the_sixth_failed_login_is_throttled(app: Application) -> laravel::Resul
     let bad = json!({ "email": user.email, "password": "wrong-password" });
 
     for _ in 0..5 {
-        app.post("/api/v1/auth/login").json(bad.clone()).await.assert_status(422);
+        app.post("/api/v1/auth/login")
+            .json(bad.clone())
+            .await
+            .assert_status(422);
     }
     app.post("/api/v1/auth/login").json(bad).await.assert_status(429);
     Ok(())
@@ -110,7 +117,7 @@ async fn a_google_only_account_cannot_log_in_with_a_password(app: Application) -
         provider: "google",
         provider_id: "google-123",
     })
-        .await?;
+    .await?;
 
     app.post("/api/v1/auth/login")
         .json(json!({ "email": "g@example.com", "password": "anything-at-all" }))
